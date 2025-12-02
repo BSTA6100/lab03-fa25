@@ -1,0 +1,325 @@
+---
+title: "Multiple Linear Regression in R"
+subtitle: "BSTA 6100 Fall 2025"
+author: "Nicholas J. Seewald, PhD"
+date: "today"
+echo: true
+format: 
+  revealjs:
+    theme: simple
+    scrollable: true
+    smaller: false
+    embed-resources: true
+    html-math-method: katex
+---
+
+## Example Setup
+
+A study was carried out to examine the relationship between body weight (measured in *pounds*) and covariates age (*years*) and height (*inches*) among children aged 6-12.
+
+```{r}
+#| label: setup
+#| echo: false
+
+library(here)
+library(multcomp)
+```
+
+```{r}
+d <- read.csv("MLR_example_child.csv")
+str(d)
+```
+
+## Simple Linear Regression {.smaller}
+First, we'll use simple linear regression to estimate an association between height and weight.
+
+```{r}
+mod1 <- lm(wt ~ ht, data = d)
+summary(mod1)
+```
+
+## Simple Linear Regression {.smaller}
+Next, we'll use simple linear regression to estimate an association between age and weight.
+
+```{r}
+mod2 <- lm(wt ~ age, data = d)
+summary(mod2)
+```
+
+## Inference on SLR Parameters
+Estimate a 90% confidence interval for the association between age and weight.
+
+```{r}
+confint(mod2, parm = "age", level = 0.9)
+```
+
+## Inference on SLR Fitted Values
+Estimate a 95% *confidence* interval for the weight of a child who is 53 inches tall.
+
+```{r}
+predict(mod1, 
+        newdata = data.frame("ht" = 53),
+        interval = "confidence")
+```
+Estimate a 95% *prediction* interval for the weight of a child who is 53 inches tall.
+
+```{r}
+predict(mod1, 
+        newdata = data.frame("ht" = 53),
+        interval = "prediction")
+```
+
+## Multiple Linear Regression {.smaller}
+
+To fit a multiple regression model in R, add covariates to the formula object:
+
+```{r}
+mod3 <- lm(wt ~ ht + age, data = d)
+summary(mod3)
+```
+
+## Multiple Linear Regression: Interpretation {.smaller}
+
+:::: {.columns}
+
+::: {.column width="50%"}
+```{r}
+summary(mod3)
+```
+:::
+
+::: {.column width="50%"}
+Interpret each of the parameters.
+:::
+
+::::
+
+## Multiple Linear Regression: Interpretation {.smaller}
+
+:::: {.columns}
+
+::: {.column width="50%"}
+```{r}
+summary(mod3)
+```
+:::
+
+::: {.column width="50%"}
+Interpret the F test.
+:::
+
+::::
+
+## Multiple Linear Regression: Prediction {.smaller}
+
+Given a fitted `lm` object, we can get estimated means / predicted outcomes using `predict()`:
+```{r}
+predict(mod3, 
+        newdata = data.frame(
+          "ht" = mean(d$ht),
+          "age" = mean(d$age)
+        ),
+        se.fit = T,
+        interval = "confidence", # or "prediction"
+        level = 0.95)
+```
+
+The `newdata` argument is an optional data frame containing values of the covariates at which you want to predict the outcome. So the above code returns the estimated mean weight of a child with average height and age from the data: 
+$$\hat{Y} = 6.553 + 0.7220(52.75) + 2.0501(8.833) = 62.75 \text{ lbs}. $$
+
+## Multiple Linear Regression: Interval Estimation {.smaller}
+
+Given a fitted `lm` object, we can get estimated confidence intervals for the *parameters* using the `confint()` function.
+
+We can get CIs for *all* parameters:
+```{r}
+confint(mod3, level = 0.95)
+```
+
+Or just some, using 
+```{r}
+confint(mod3, parm = "ht", level = 0.95)
+```
+
+## Palmer Penguins Data
+
+```{r}
+#| label: penguins
+penguins <- read.csv("penguins.csv", stringsAsFactors = TRUE)
+head(penguins)
+```
+
+## MLR Model {.smaller}
+
+```{r}
+reg1 <- lm(body_mass_g ~ bill_length_mm + flipper_length_mm, 
+           data = penguins)
+summary(reg1)
+```
+
+## Updating an MLR model {.smaller}
+We can add or subtract covariates to an existing `lm()` object using `update()`:
+
+```{r}
+reg2 <- update(reg1, 
+               ~ . + flipper_length_mm + species)
+summary(reg2)
+```
+
+## MLR with categorical covariates {.smaller}
+
+:::: {.columns}
+
+::: {.column width="60%"}
+```{r}
+summary(reg2)
+```
+:::
+
+::: {.column width="40%"}
+Interpret the `species` parameters.
+:::
+
+::::
+
+# Hypothesis Testing in Multiple Linear Regression
+
+## Omnibus Tests {.smaller}
+
+Above, we fit a model `reg2`: 
+$$\small Y_i = \beta_0 + \beta_1 \text{(bill length)}_i + \beta_2 \text{(flipper length)}_i + \beta_3 \text{chinstrap}_i + \beta_4 \text{gentoo}_i + \epsilon_i.$$
+
+
+Consider testing $\beta_1 = \beta_2 = \beta_3 = \beta_4 = 0$, the *omnibus test* of all parameters in the model. We can do this just from the R output for `reg2`:
+
+```{r}
+summary(reg2)
+```
+
+## Covariate Subset Tests {.smaller}
+
+Now consider testing the null that $\beta_3 = \beta_4 = 0$, i.e., that mean penguin body mass does not vary by species, adjusted for bill length & flipper length. This is a *covariate subset test*. We can do this by fitting a *reduced* model and using the `anova()` function.
+
+```{r}
+reg2_reduced <- update(reg2, ~ . - species)
+summary(reg2_reduced)
+anova(reg2_reduced, reg2)
+```
+
+## General Linear Hypothesis Test {.smaller}
+
+We can use the `glht()` function from the `multcomp` package (note: install `multcomp` using `install.packages("multcomp")`) to test general linear hypotheses.
+
+Let's look at a model for penguin body mass against bill length, flipper length, and island.
+
+```{r}
+reg4 <- lm(body_mass_g ~ bill_length_mm + flipper_length_mm + island, data = penguins)
+summary(reg4)
+```
+
+Let's consider testing whether the difference in mean body mass on Dream and Torgersen islands is zero, adjusting for bill length & flipper length.
+
+First, set up the hypothesis test:
+
+$$
+H_0: \quad \text{vs.} \quad H_1: 
+$$
+
+## GLHT Method 1: Symbolic Description
+
+To compare factor levels, use the `mcp()` function.
+
+```{r}
+islandTest <- glht(reg4, linfct = mcp(island = "Dream - Torgersen = 0"))
+summary(islandTest)
+```
+
+## GLHT Method 2: Contrast Matrix
+
+We could also specify a contrast vector or matrix:
+
+```{r}
+coef(reg4)
+K <- rbind("Dream - Torgersen" = c(0, 0, 0, 1, -1))
+K
+islandTest2 <- glht(reg4, linfct = K)
+summary(islandTest2)
+```
+
+# Multiple Linear Regression Assumptions
+
+## Linearity
+
+With multiple covariates, the linearity assumption becomes even more critical. Not only do we have to correctly model the form of the relationship between $Y$ and $X_1$, but also $X_2$, $X_3$, etc. We can use a plot of residuals vs. fitted values to check this assumption. We could also make **partial regression plots** to check.
+
+```{r}
+library(car)
+crPlots(reg2)
+```
+
+## Outliers: Leverage
+
+Leverage is a measure of how much the data from the $i$th observation contribute to the fitted value $\hat{Y}_i$. High leverage means that $X_i$ strongly determines $\hat{Y}_i$. Remember $\hat{Y} = HY = {X}^\top \left({X}^\top {X}\right)^{-1} {X} {Y}$.
+
+The leverage for the $i$th observation is the $(i,i)$th element (the $i$th diagonal) of the hat matrix $H$, $$ h_{ii} = x_{i}^\top (X^\top X)^{-1} x_{i},$$ and reflects *outlyingness in* $X$ space.
+
+## Outliers: Studentized Residuals
+
+The standardized residuals are scaled by an estimate of the **errors'** variance. We could also scale by an estimate of the **residuals'** variance. The
+
+Remember,
+
+$$
+\operatorname{Var}(\hat{\epsilon}) = \sigma^2(I_n - H),
+$$
+
+where $H = X^\top (X^\top X)^{-1} X$ is the hat matrix and $I_n$ is the $n\times n$ identity matrix. The diagonal elements of the hat matrix, denoted $h_{ii}$ are called **leverage**. The variance of a single residual is $\operatorname{Var}(\hat{\epsilon}_i) = \sigma^2 (1 - h_{ii})$. The **studentized residuals** are
+
+$$
+\hat{t}_{i} = \frac{\hat{\epsilon}_i}{\hat{\sigma}^2 \sqrt{1-h_{ii}}}.
+$$
+
+The studentized residuals have constant variance 1 regardless of the location of $x_i$ when the model is correctly specified. Studentized residuals are useful for examining outliers because they're *leverage-adjusted:* they account for the fact that the variance of the residuals changes with $X_i$.
+
+Studentized residuals are approximately distributed with a standard normal distribution: "large" values (per a standard normal distribution) indicate outlyingness.
+
+## Outliers: Jackknife Residuals
+
+The **jackknife residuals** are similar to studentized residuals, but refit to remove the $i$th individual:
+
+$$
+\hat{r}_{(-i)} = \frac{\hat{\epsilon}_i}{\hat{\sigma}_{(-i)} \sqrt{1 - h_{ii}}},
+$$
+
+where $\hat{\sigma}_{(-i)}^2$ is an estimator of $\sigma^2$ with the $i$th individual removed (i.e., that doesn't use data from individual $i$).
+
+Jackknife residuals completely remove the influence of the $i$th individual in determining whether it's an outlier, because $\hat{\epsilon}_i$ can mask its own outlyingness:
+
+-   For points with high leverage, $|\hat{\epsilon}_i|$ may be small (remember the variance of the residual is $\sigma^2 (I - H)$)
+
+-   If $|\hat{\epsilon}_i|$ is large, $\hat{\sigma}^2$ might over-estimate $\sigma^2$, so things like the studentized residuals might be too small.
+
+## Influence
+
+Influence measures the "pull" a single point has on a fitted regression line. Highly influential points draw the fitted line closer to them, possibly biasing results. They typically have both
+
+-   high leverage
+
+-   departure from trend in other data points
+
+but one or the other does not necessarily imply influence. An influential point is one with high leverage and outlyingness.
+
+One measure of influence is **Cook's Distance**:
+
+$$
+D_i = \frac{\left(\hat{\beta}_{(-i)}-\hat{\beta}\right)^\top \left(X^\top X\right)\left(\hat{\beta}_{(-i)} - \hat{\beta}\right)}{(p+1)\hat{\sigma}^2}.
+$$
+
+Cook's distance is a scaled distance between the fitted regression coefficients after removing observation $i$ and the fitted regression coefficients that use observation $i$. If $D_i > 1$, generally we'll say the observation is influential.
+
+We can plot Cook's distance for all points in the model using the `which` argument to `plot.lm()`:
+
+```{r}
+plot(reg2, which = 4)
+```
+
